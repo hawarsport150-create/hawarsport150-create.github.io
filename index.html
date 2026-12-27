@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ar"><head><title>LinguaGo</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b6e5f"><link rel="icon" href="icon-192.png"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style></head><body>
+<title>LinguaGo</title>
+<meta name="claude:search" content="An English learning app with sign-in and a placement test for Arabic and Sorani Kurdish speakers. Four units with vocabulary, dialogues with audio, pronunciation practice with self-recording, quizzes and speaking tasks.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: one column; unit chips, section tabs, content */
+:root{--bg:#f3f6f5;--card:#fff;--fg:#14231f;--mut:#566a64;--acc:#0b6e5f;--on:#fff;--line:#d5e0dc;--ok:#17713a;--no:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1715;--card:#18221f;--fg:#e7f0ed;--mut:#9fb3ad;--acc:#4cc9b0;--on:#06201a;--line:#2b3a36;--ok:#6fd493;--no:#ff8f85;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1715;--card:#18221f;--fg:#e7f0ed;--mut:#9fb3ad;--acc:#4cc9b0;--on:#06201a;--line:#2b3a36;--ok:#6fd493;--no:#ff8f85;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:"Noto Sans Arabic",system-ui,sans-serif;font-size:16px;line-height:1.7}
+main{max-width:620px;margin:auto;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:1.4rem;margin:0}h2{font-size:1.1rem;margin:16px 0 4px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:44px}
+button[aria-pressed="true"],.main{background:var(--acc);color:var(--on);border-color:var(--acc)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-block:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-block:8px}
+.line{display:flex;gap:10px;align-items:center}.line>div{flex:1;min-width:0}
+.en{direction:ltr;text-align:left;unicode-bidi:isolate;font-weight:600;font-size:1.1rem}
+.mut{color:var(--mut);font-size:.92rem}
+.ok{border-color:var(--ok);color:var(--ok)}.no{border-color:var(--no);color:var(--no)}
+audio{width:100%}
+.hero{text-align:center;padding-block:40px 16px}.logo{font-size:56px}
+.wide{width:100%;margin-block:6px;text-align:start}.center{text-align:center}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin-block:10px}.bar>i{display:block;height:100%;background:var(--acc)}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&display=swap">
+<main dir="rtl"><div id="app"></div></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+// each pair is [English, Arabic, Sorani]
+const U=[
+{n:["Introductions","التعارف","خۆناساندن"],
+g:["فعل الكينونة: I am / you are / he, she is","کرداری بوون: I am / you are / he, she is"],
+v:[["hello","مرحباً","سڵاو"],["name","اسم","ناو"],["student","طالب","قوتابی"],["teacher","معلم","مامۆستا"],["friend","صديق","هاوڕێ"],["from","من (مكان)","لە (شوێن)"],["happy","سعيد","دڵخۆش"],["goodbye","مع السلامة","خوا حافیز"]],
+d:[["Hello! What is your name?","مرحباً! ما اسمك؟","سڵاو! ناوت چییە؟"],["My name is Sara.","اسمي سارة.","ناوم سارایە."],["Where are you from?","من أين أنت؟","خەڵکی کوێیت؟"],["I am from Erbil.","أنا من أربيل.","من خەڵکی هەولێرم."],["Are you a student?","هل أنت طالبة؟","تۆ قوتابیت؟"],["Yes, I am.","نعم.","بەڵێ."]],
+p:["pen","ten","net","bed","cat","sun"],
+ph:["أصوات أساسية: استمع ثم كرّر كل كلمة ثلاث مرات.","دەنگە سەرەتاییەکان: گوێ بگرە و هەر وشەیەک سێ جار دووبارە بکەرەوە."],
+q:[["I ___ a student.",["am","is","are"],0],["She ___ my friend.",["are","is","am"],1],["You ___ from Erbil.",["is","am","are"],2]],
+t:["قدّم نفسك: الاسم، المدينة، العمل.","خۆت بناسێنە: ناو، شار، کار."],m:"Hello! My name is Ali. I am from Duhok. I am a student."},
+{n:["Family","العائلة","خێزان"],
+g:["have / has للملكية، و my, your, his, her","have / has بۆ خاوەندارێتی، و my, your, his, her"],
+v:[["mother","أم","دایک"],["father","أب","باوک"],["brother","أخ","برا"],["sister","أخت","خوشک"],["son","ابن","کوڕ"],["daughter","ابنة","کچ"],["big","كبير","گەورە"],["small","صغير","بچووک"]],
+d:[["Do you have a big family?","هل لديك عائلة كبيرة؟","خێزانێکی گەورەت هەیە؟"],["Yes, I have two brothers.","نعم، لدي أخوان.","بەڵێ، دوو برام هەیە."],["Do you have a sister?","هل لديك أخت؟","خوشکت هەیە؟"],["Yes. Her name is Lana.","نعم. اسمها لانا.","بەڵێ. ناوی لانەیە."],["What is your father's job?","ما عمل أبيك؟","کاری باوکت چییە؟"],["He is a doctor.","هو طبيب.","ئەو پزیشکە."]],
+p:["pin","bin","park","bark","pear","bear"],
+ph:["فرّق بين /p/ و /b/: مع p يخرج دفع هواء من الفم.","جیاوازی /p/ و /b/: لەگەڵ p هەوا لە دەمەوە دەردەچێت."],
+q:[["I ___ two sisters.",["has","have","am"],1],["He ___ a son.",["has","have","is"],0],["Sara is a girl. ___ name is Sara.",["His","Your","Her"],2]],
+t:["صف عائلتك في أربع جمل.","لە چوار ڕستەدا باسی خێزانەکەت بکە."],m:"I have a small family. I have one brother. His name is Omar. My mother is a teacher."},
+{n:["My day","يومي","ڕۆژەکەم"],
+g:["المضارع البسيط: نضيف s مع he / she / it","ڕانەبردووی سادە: لەگەڵ he / she / it پیتی s زیاد دەکرێت"],
+v:[["wake up","يستيقظ","لە خەو هەڵدەستێت"],["eat","يأكل","دەخوات"],["drink","يشرب","دەخواتەوە"],["work","يعمل","کار دەکات"],["study","يدرس","دەخوێنێت"],["sleep","ينام","دەخەوێت"],["morning","صباح","بەیانی"],["night","ليل","شەو"]],
+d:[["What time do you wake up?","متى تستيقظ؟","کەی لە خەو هەڵدەستیت؟"],["I wake up at seven.","أستيقظ في السابعة.","کاتژمێر حەوت هەڵدەستم."],["Do you drink coffee?","هل تشرب القهوة؟","قاوە دەخۆیتەوە؟"],["No, I drink tea.","لا، أشرب الشاي.","نەخێر، چا دەخۆمەوە."],["When do you study?","متى تدرس؟","کەی دەخوێنیت؟"],["I study at night.","أدرس ليلاً.","شەوانە دەخوێنم."]],
+p:["works","sleeps","plays","reads","washes","watches"],
+ph:["نهاية s: ‏/s/ في works، و/z/ في plays، و/ɪz/ في washes.","کۆتایی s: ‏/s/ لە works، /z/ لە plays، /ɪz/ لە washes."],
+q:[["He ___ at seven.",["wake up","wakes up","waking up"],1],["I ___ tea.",["drink","drinks","drinking"],0],["She ___ at night.",["study","studys","studies"],2]],
+t:["احكِ روتينك اليومي.","باسی ڕۆتینی ڕۆژانەت بکە."],m:"I wake up at seven. I drink tea. I work in the morning. I sleep at eleven."},
+{n:["Shopping","التسوق","بازاڕکردن"],
+g:["How much للسعر وغير المعدود، و How many للمعدود","How much بۆ نرخ و نەژمێردراو، How many بۆ ژمێردراو"],
+v:[["price","سعر","نرخ"],["money","مال","پارە"],["shop","متجر","دوکان"],["shirt","قميص","کراس"],["shoes","حذاء","پێڵاو"],["cheap","رخيص","هەرزان"],["expensive","غالٍ","گران"],["buy","يشتري","دەکڕێت"]],
+d:[["Can I help you?","هل أساعدك؟","دەتوانم یارمەتیت بدەم؟"],["Yes. How much is this shirt?","نعم. كم سعر هذا القميص؟","بەڵێ. ئەم کراسە بە چەندە؟"],["It is thirty dollars.","ثلاثون دولاراً.","سی دۆلارە."],["That is expensive.","هذا غالٍ.","گرانە."],["This one is thirteen dollars.","هذا بثلاثة عشر دولاراً.","ئەمەیان سێزدە دۆلارە."],["Great, I will take it.","ممتاز، سآخذه.","زۆر باشە، دەیبەم."]],
+p:["thirteen","thirty","fourteen","forty","fifteen","fifty"],
+ph:["في teen النبر على المقطع الأخير، وفي ty النبر على الأول.","لە teen فشار لەسەر بڕگەی کۆتاییە، لە ty لەسەر یەکەمە."],
+q:[["How ___ is this?",["many","much","old"],1],["How ___ shirts do you want?",["much","more","many"],2],["The opposite of cheap is ___.",["expensive","small","new"],0]],
+t:["مثّل عملية شراء: اسأل عن السعر ثم قرّر.","نمایشی کڕینێک بکە: نرخ بپرسە و بڕیار بدە."],m:"Hello. How much are these shoes? That is cheap. I will take them."},
+{n:["Experiences","التجارب","ئەزموونەکان"],l:1,
+g:["المضارع التام: have / has + التصريف الثالث، للتجارب دون تحديد الوقت","present perfect: have / has + شێوەی سێیەمی کردار، بۆ ئەزموون بەبێ دیاریکردنی کات"],
+v:[["travel","يسافر","گەشت دەکات"],["visit","يزور","سەردان دەکات"],["ever","سبق أن","هەرگیز (لە پرسیاردا)"],["never","أبداً","قەت"],["abroad","خارج البلاد","دەرەوەی وڵات"],["experience","تجربة","ئەزموون"],["already","بالفعل","پێشتر"],["yet","بعد","هێشتا"]],
+d:[["Have you ever travelled abroad?","هل سافرت خارج البلاد من قبل؟","هەرگیز گەشتت بۆ دەرەوەی وڵات کردووە؟"],["Yes, I have visited Turkey twice.","نعم، زرت تركيا مرتين.","بەڵێ، دوو جار سەردانی تورکیام کردووە."],["What did you like there?","ماذا أعجبك هناك؟","چیت لەوێ بەدڵ بوو؟"],["I loved the old streets of Istanbul.","أحببت شوارع إسطنبول القديمة.","شەقامە کۆنەکانی ئیستەنبوڵم زۆر بەدڵ بوو."]],
+p:["I have been","she has been","we have seen","they have done"],
+ph:["اربط الكلمات واختصر: I've, she's, we've.","وشەکان پێکەوە ببەستە: I've, she's, we've."],
+q:[["I have never ___ sushi.",["eat","ate","eaten"],2],["She ___ visited London.",["have","has","is"],1],["I ___ there last year.",["have gone","went","go"],1]],
+t:["تحدّث عن تجربة مهمة في حياتك.","باسی ئەزموونێکی گرنگی ژیانت بکە."],m:"I have visited many cities. Last year I went to Sulaimani, and I really enjoyed it."},
+{n:["Presentations","العرض التقديمي","پێشکەشکردن"],l:2,
+g:["عبارات تنظيم العرض: To begin with, Moving on, To sum up","دەستەواژەکانی ڕێکخستنی پێشکەشکردن: To begin with, Moving on, To sum up"],
+v:[["outline","يعرض الخطوط العامة","هێڵە گشتییەکان دەخاتەڕوو"],["highlight","يُبرز","تیشک دەخاتە سەر"],["furthermore","علاوة على ذلك","جگە لەوەش"],["nevertheless","ومع ذلك","لەگەڵ ئەوەشدا"],["evidence","دليل","بەڵگە"],["approach","أسلوب","ڕێباز"],["significant","مهم","بەرچاو"],["conclude","يختتم","کۆتایی پێدەهێنێت"]],
+d:[["To begin with, I would like to outline the main points.","بدايةً، أود عرض النقاط الرئيسية.","سەرەتا دەمەوێت خاڵە سەرەکییەکان بخەمەڕوو."],["Moving on, let us look at the evidence.","ننتقل الآن إلى الأدلة.","ئێستا با سەیری بەڵگەکان بکەین."],["Could you clarify that last point?","هل يمكنك توضيح النقطة الأخيرة؟","دەتوانیت خاڵی کۆتایی ڕوون بکەیتەوە؟"],["Certainly. What I meant was that costs will fall.","بالتأكيد. قصدت أن التكاليف ستنخفض.","بێگومان. مەبەستم ئەوە بوو کە تێچووەکان کەم دەبنەوە."]],
+p:["to begin with","moving on","to sum up","what matters is"],
+ph:["توقّف قليلاً بعد كل عبارة انتقالية.","دوای هەر دەستەواژەیەکی گواستنەوە کەمێک بوەستە."],
+q:[["Not only ___ cheap, but it is also fast.",["it is","is it","it"],1],["The results were poor; ___, we continued.",["nevertheless","because","unless"],0],["What we need ___ more time.",["are","is","be"],1]],
+t:["قدّم عرضاً قصيراً عن موضوع تعرفه.","پێشکەشکردنێکی کورت دەربارەی بابەتێک کە دەیزانیت بکە."],m:"To begin with, I would like to talk about online learning. To sum up, it saves time."},
+{"n": ["Work", "العمل", "کار"], "l": 1, "g": ["have to للإلزام، و don't have to لعدم الضرورة", "have to بۆ ناچاری، و don't have to بۆ پێویست نەبوون"], "v": [["job", "وظيفة", "کار"], ["salary", "راتب", "مووچە"], ["meeting", "اجتماع", "کۆبوونەوە"], ["manager", "مدير", "بەڕێوەبەر"], ["colleague", "زميل", "هاوکار"], ["deadline", "موعد نهائي", "دوا وادە"], ["skill", "مهارة", "لێهاتوویی"], ["company", "شركة", "کۆمپانیا"]], "d": [["What do you do?", "ماذا تعمل؟", "کارت چییە؟"], ["I work for a software company.", "أعمل في شركة برمجيات.", "لە کۆمپانیایەکی نەرمەکاڵا کار دەکەم."], ["Do you have to work on Fridays?", "هل عليك العمل يوم الجمعة؟", "دەبێت ڕۆژانی هەینی کار بکەیت؟"], ["No, I don't have to.", "لا، لست مضطراً.", "نەخێر، ناچار نیم."]], "p": ["I have to", "she has to", "we should", "you must"], "ph": ["تُنطق have to غالباً: hafta.", "have to زۆرجار دەبێتە: hafta."], "q": [["He ___ to start early.", ["have", "has", "must"], 1], ["It's free. You ___ pay.", ["mustn't", "don't have to", "can't"], 1], ["We ___ finish today.", ["must", "has to", "having to"], 0]], "t": ["صف وظيفة وواجباتها.", "کارێک و ئەرکەکانی باس بکە."], "m": "I am an engineer. I have to attend meetings, but I don't have to wear a suit."},
+{"n": ["Problems", "المشكلات", "کێشەکان"], "l": 1, "g": ["الشرط الأول: If + مضارع، will + فعل", "مەرجی یەکەم: If + ڕانەبردوو، will + کردار"], "v": [["problem", "مشكلة", "کێشە"], ["solution", "حل", "چارەسەر"], ["broken", "معطل", "تێکچوو"], ["refund", "استرداد المال", "گەڕاندنەوەی پارە"], ["complain", "يشتكي", "گلەیی دەکات"], ["receipt", "إيصال", "پسوولە"], ["delay", "تأخير", "دواکەوتن"], ["replace", "يستبدل", "دەگۆڕێتەوە"]], "d": [["Excuse me, this phone is broken.", "عذراً، هذا الهاتف معطل.", "ببورە، ئەم مۆبایلە تێکچووە."], ["I'm sorry. Do you have the receipt?", "آسف. هل معك الإيصال؟", "داوای لێبوردن دەکەم. پسوولەکەت پێیە؟"], ["Yes. If you can't fix it, I will ask for a refund.", "نعم. إذا لم تستطع إصلاحه فسأطلب استرداد المال.", "بەڵێ. ئەگەر نەتوانیت چاکی بکەیت، داوای پارەکەم دەکەمەوە."], ["We will replace it today.", "سنستبدله اليوم.", "ئەمڕۆ دەیگۆڕینەوە."]], "p": ["I'm sorry", "could you", "would you mind", "is there a problem"], "ph": ["ارفع نبرتك قليلاً في الطلب المهذب.", "لە داوای بەڕێزانەدا ئاوازی دەنگت کەمێک بەرز بکەرەوە."], "q": [["If it ___, we will stay home.", ["rains", "will rain", "rained"], 0], ["If you call, I ___.", ["answered", "will answer", "answering"], 1], ["Could you ___ me?", ["helping", "to help", "help"], 2]], "t": ["اشتكِ من منتج واقترح حلاً.", "گلەیی لە بەرهەمێک بکە و چارەسەرێک پێشنیار بکە."], "m": "Excuse me, there is a problem with my order. If you can replace it, I will be happy."},
+{"n": ["Stories", "القصص", "چیرۆکەکان"], "l": 1, "g": ["الماضي المستمر was / were + ing لحدث كان جارياً عندما وقع آخر", "ڕانەبردووی بەردەوام was / were + ing بۆ ڕووداوێک کە بەردەوام بوو کاتێک ڕووداوێکی تر ڕوویدا"], "v": [["suddenly", "فجأة", "لەناکاو"], ["while", "بينما", "لە کاتێکدا"], ["happen", "يحدث", "ڕوودەدات"], ["arrive", "يصل", "دەگات"], ["lose", "يفقد", "ون دەکات"], ["find", "يجد", "دەدۆزێتەوە"], ["finally", "أخيراً", "لە کۆتاییدا"], ["surprised", "متفاجئ", "سەرسام"]], "d": [["What happened yesterday?", "ماذا حدث أمس؟", "دوێنێ چی ڕوویدا؟"], ["I was walking home when I found a wallet.", "كنت أمشي إلى البيت عندما وجدت محفظة.", "دەگەڕامەوە ماڵەوە کاتێک جزدانێکم دۆزیەوە."], ["What did you do?", "ماذا فعلت؟", "چیت کرد؟"], ["I took it to the police station.", "أخذتها إلى مركز الشرطة.", "بردمە بنکەی پۆلیس."]], "p": ["think", "three", "this", "that"], "ph": ["ضع طرف لسانك بين أسنانك في /θ/ و /ð/.", "لە /θ/ و /ð/ دا سەری زمانت بخە نێوان ددانەکانت."], "q": [["I ___ TV when he called.", ["was watching", "watch", "am watching"], 0], ["They ___ sleeping.", ["was", "were", "did"], 1], ["While I was cooking, the lights ___ out.", ["go", "were going", "went"], 2]], "t": ["ارو قصة قصيرة حدثت لك.", "چیرۆکێکی کورت بگێڕەوە کە بەسەرت هاتووە."], "m": "I was waiting for the bus when it suddenly started to rain. Finally, a friend arrived and took me home."},
+{"n": ["Negotiation", "التفاوض", "دانوستان"], "l": 2, "g": ["أساليب التلطيف: might, would, I wonder if", "شێوازی نەرمکردنەوە: might, would, I wonder if"], "v": [["compromise", "حل وسط", "ڕێککەوتنی ناوەند"], ["proposal", "مقترح", "پێشنیار"], ["terms", "شروط", "مەرجەکان"], ["flexible", "مرن", "نەرم"], ["budget", "ميزانية", "بودجە"], ["agreement", "اتفاق", "ڕێککەوتن"], ["concern", "قلق", "نیگەرانی"], ["offer", "عرض", "خستنەڕوو"]], "d": [["I wonder if you could be flexible on the price.", "أتساءل إن كان بإمكانك التساهل في السعر.", "دەمەوێت بزانم دەتوانیت لە نرخەکەدا نەرمی بنوێنیت؟"], ["That might be difficult, given our costs.", "قد يكون ذلك صعباً بالنظر إلى تكاليفنا.", "بەهۆی تێچووەکانمانەوە ڕەنگە قورس بێت."], ["Would you consider a longer contract?", "هل تقبلون بعقد أطول؟", "ڕازی دەبن بە گرێبەستێکی درێژتر؟"], ["In that case, we could offer a discount.", "في هذه الحالة يمكننا تقديم خصم.", "لەو حاڵەتەدا دەتوانین داشکاندن بکەین."]], "p": ["I wonder if", "that might be", "would you consider", "in that case"], "ph": ["خفّض صوتك في نهاية الجملة لتبدو هادئاً وواثقاً.", "لە کۆتایی ڕستەکەدا دەنگت نزم بکەرەوە بۆ ئەوەی ئارام و متمانەپێکراو دەربکەویت."], "q": [["I wonder if you ___ help.", ["could", "will to", "can to"], 0], ["Would you consider ___ the date?", ["to change", "changing", "change"], 1], ["___ that case, I agree.", ["On", "At", "In"], 2]], "t": ["تفاوض على سعر أو موعد.", "دانوستان لەسەر نرخێک یان وادەیەک بکە."], "m": "I understand your concern. I wonder if we could find a compromise that works for both of us."},
+{"n": ["Academic discussion", "النقاش الأكاديمي", "گفتوگۆی ئەکادیمی"], "l": 2, "g": ["الجملة المشقوقة للتأكيد: What we need is..., It is ... that", "ڕستەی جەختکردنەوە: What we need is..., It is ... that"], "v": [["research", "بحث", "توێژینەوە"], ["argument", "حجة", "بەڵگەهێنانەوە"], ["assume", "يفترض", "گریمانە دەکات"], ["claim", "ادعاء", "بانگەشە"], ["impact", "أثر", "کاریگەری"], ["source", "مصدر", "سەرچاوە"], ["analyse", "يحلل", "شی دەکاتەوە"], ["perspective", "منظور", "ڕوانگە"]], "d": [["What is your view on remote learning?", "ما رأيك في التعلم عن بعد؟", "ڕات چییە دەربارەی خوێندن لە دوورەوە؟"], ["It is access that concerns me most.", "ما يقلقني أكثر هو إمكانية الوصول.", "ئەوەی زیاتر نیگەرانم دەکات دەستڕاگەیشتنە."], ["Could you support that claim?", "هل يمكنك دعم هذا الادعاء؟", "دەتوانیت پشتگیری ئەو بانگەشەیە بکەیت؟"], ["Certainly. Many students share one device.", "بالتأكيد. كثير من الطلاب يتشاركون جهازاً واحداً.", "بێگومان. زۆر قوتابی یەک ئامێر بەیەکەوە بەکاردەهێنن."]], "p": ["what we need", "it is access", "I would argue", "from my perspective"], "ph": ["شدّد بصوتك على الكلمة التي تريد إبرازها.", "فشار بخە سەر ئەو وشەیەی دەتەوێت دەربکەوێت."], "q": [["It was the cost ___ stopped us.", ["that", "what", "who it"], 0], ["___ I need is more time.", ["That", "What", "Which"], 1], ["Rarely ___ such a clear result.", ["we see", "we do see", "do we see"], 2]], "t": ["أبدِ رأيك في قضية تعليمية وادعمه.", "ڕای خۆت لەسەر بابەتێکی پەروەردەیی دەرببڕە و پشتگیری بکە."], "m": "I would argue that practice matters most. What students need is a chance to speak every day."},
+{"n": ["Natural English", "اللغة الطبيعية", "زمانی سروشتی"], "l": 2, "g": ["الأفعال المركبة والتعابير: معناها لا يؤخذ من كلماتها منفردة", "کرداری لێکدراو و دەستەواژەکان: ماناکەیان لە وشە بە تەنها وەرناگیرێت"], "v": [["put off", "يؤجل", "دوا دەخات"], ["figure out", "يفهم أو يكتشف", "تێدەگات"], ["run into", "يصادف", "بە ڕێکەوت دەیبینێت"], ["give up", "يستسلم", "واز دەهێنێت"], ["a piece of cake", "سهل جداً", "زۆر ئاسانە"], ["under the weather", "متوعك", "کەمێک نەخۆشە"], ["look forward to", "يتطلع إلى", "بە پەرۆشەوە چاوەڕێیە"], ["catch up", "يتبادل الأخبار", "هەواڵی یەکتر دەزانن"]], "d": [["I ran into Sam yesterday.", "صادفت سام أمس.", "دوێنێ بە ڕێکەوت سامم بینی."], ["Really? How is he doing?", "حقاً؟ كيف حاله؟", "بەڕاست؟ حاڵی چۆنە؟"], ["A bit under the weather, but fine.", "متوعك قليلاً لكنه بخير.", "کەمێک نەخۆشە، بەڵام باشە."], ["We should all catch up soon.", "ينبغي أن نلتقي ونتبادل الأخبار قريباً.", "پێویستە بەم زووانە کۆببینەوە و هەواڵی یەکتر بزانین."]], "p": ["gonna", "wanna", "kind of", "a lot of"], "ph": ["في الكلام السريع تندمج الكلمات. افهمها، ولا تكتبها في النصوص الرسمية.", "لە قسەی خێرادا وشەکان تێکەڵ دەبن. تێیان بگە، بەڵام لە نووسینی فەرمیدا مەیاننووسە."], "q": [["Don't ___ up now.", ["give", "put", "run"], 0], ["I look forward to ___ you.", ["see", "seeing", "saw"], 1], ["The test was a piece of ___.", ["bread", "paper", "cake"], 2]], "t": ["تحدّث بحرية عن أسبوعك مستخدماً تعبيرين.", "بە ئازادی باسی هەفتەکەت بکە و دوو دەستەواژە بەکاربهێنە."], "m": "I kept putting off my homework, but in the end it was a piece of cake."}];
+const TABS=[["المفردات","وشەکان"],["الحوار","گفتوگۆ"],["النطق","دەربڕین"],["الاختبار","تاقیکردنەوە"],["المحادثة","قسەکردن"]];
+// ضع هنا إعدادات مشروع Firebase لتفعيل الدخول بحساب Google
+const FIREBASE_CONFIG={apiKey:"",authDomain:"",projectId:"",appId:""};
+const LEVELS=[["مبتدئ","سەرەتایی"],["متوسط","مامناوەند"],["متقدم","پێشکەوتوو"]];
+// placement: [band, question, options, answer, spoken]
+const PT=[
+[0,"She ___ a teacher.",["is","are","am"],0],
+[0,"I ___ two brothers.",["has","have","am"],1],
+[0,"___ do you live?",["Who","Where","What time is"],1],
+[0,"He ___ coffee every day.",["drink","drinks","drinking"],1],
+[0,"Listen and choose.",["13","30","3"],1,"thirty"],
+[1,"I ___ to Baghdad last week.",["go","have gone","went"],2],
+[1,"Have you ever ___ a horse?",["ridden","rode","ride"],0],
+[1,"If it rains, we ___ at home.",["stayed","will stay","would stay"],1],
+[1,"You ___ smoke here. It is forbidden.",["mustn't","don't have to","might not"],0],
+[1,"Listen. When is the meeting?",["Monday","Tuesday","Thursday"],2,"The meeting has been moved from Tuesday to Thursday."],
+[2,"If I had studied, I ___ the exam.",["would pass","would have passed","will have passed"],1],
+[2,"Hardly ___ arrived when the phone rang.",["had I","I had","I have"],0],
+[2,"The plan was rejected ___ its high cost.",["although","despite of","on account of"],2],
+[2,"She suggested ___ the decision.",["to postpone","postponing","postpone"],1],
+[2,"Listen. What does the speaker mean?",["He fully agrees","He has some doubts","He is not interested"],1,"I see where you're coming from, but I'm not entirely convinced."]];
+let user=null,S,screen="login",uid=0,tab=0,pi=0,score=[0,0,0],rec=null,err="";
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e};
+const btn=(text,fn,cls)=>{const b=el("button",cls,text);b.type="button";b.onclick=fn;return b};
+const tr=a=>a[S.l];
+const L=(ar,ku)=>S.l?ku:ar;
+const lvl=u=>u.l||0;
+function load(){S={l:S?S.l:0,done:{},level:null};try{Object.assign(S,JSON.parse(localStorage.getItem("eng:"+user.id))||{})}catch(e){}}
+function save(){if(user)try{localStorage.setItem("eng:"+user.id,JSON.stringify(S))}catch(e){}}
+function progress(){}
+function enter(u){user=u;load();screen=S.level===null?"welcome":"home";render()}
+function say(text,slow){
+  if(!window.speechSynthesis){$("note")&&($("note").textContent="الصوت غير مدعوم هنا. افتح الصفحة في المتصفح.");return}
+  speechSynthesis.cancel();const m=new SpeechSynthesisUtterance(text);m.lang="en-US";m.rate=slow?.6:.9;speechSynthesis.speak(m)}
+function row(en,sub){const c=el("div","card line"),d=el("div");d.append(el("div","en",en));if(sub)d.append(el("div","mut",sub));
+  const a=btn("🔊",()=>say(en)),b=btn("🐢",()=>say(en,true));a.setAttribute("aria-label","استمع");b.setAttribute("aria-label","استمع ببطء");c.append(d,a,b);return c}
+function recorder(){
+  const box=el("div","card"),msg=el("div","mut","سجّل صوتك وقارنه بالأصل."),au=el("audio");au.controls=true;au.hidden=true;
+  const b=btn("🎙️ ابدأ التسجيل",async()=>{
+    if(rec&&rec.state==="recording"){rec.stop();return}
+    try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];rec=new MediaRecorder(s);
+      rec.ondataavailable=e=>parts.push(e.data);
+      rec.onstop=()=>{s.getTracks().forEach(t=>t.stop());au.src=URL.createObjectURL(new Blob(parts,{type:rec.mimeType}));au.hidden=false;b.textContent="🎙️ سجّل مرة أخرى";msg.textContent="استمع إلى تسجيلك."};
+      rec.start();b.textContent="⏹️ أوقف التسجيل";msg.textContent="● يجري التسجيل"}
+    catch(e){msg.textContent="الميكروفون غير متاح هنا. استخدم مسجّل الصوت في هاتفك، أو افتح الصفحة في المتصفح."}},"main");
+  box.append(msg,b,au);return box}
+function quiz(u,v){
+  const qs=u.q.map(q=>({p:q[0],o:q[1],a:q[2]}));
+  // listening question: hear a word, pick its meaning
+  qs.push({p:"استمع واختر المعنى",say:u.v[2][0],o:[u.v[0],u.v[2],u.v[4]].map(x=>x[1+S.l]),a:1});
+  let right=0,count=0;const res=el("div","card");res.hidden=true;
+  qs.forEach(q=>{const c=el("div","card");c.append(el("div",q.say?"":"en",q.p));if(q.say)c.append(btn("🔊 استمع",()=>say(q.say)));
+    const r=el("div","row"),bs=q.o.map((o,i)=>btn(o,()=>{
+      bs.forEach(x=>x.disabled=true);bs[q.a].className="ok";bs[q.a].textContent="✓ "+q.o[q.a];
+      if(i===q.a)right++;else{bs[i].className="no";bs[i].textContent="✗ "+o}
+      if(++count===qs.length){const pass=right/qs.length>=.7;if(pass)S.done[uid]=true;save();progress();res.hidden=false;
+        res.textContent=`نتيجتك ${right} من ${qs.length}. `+(pass?"أحسنت، اكتملت الوحدة.":"راجع الدرس ثم حاول مجدداً.");res.append(" ",btn("أعد الاختبار",render))}}));
+    bs.forEach(b=>b.dir="auto");r.append(...bs);c.append(r);v.append(c)});
+  v.append(res)}
+
+let auth=null;
+if(window.firebase&&FIREBASE_CONFIG.apiKey){firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();
+  auth.onAuthStateChanged(u=>{if(u)enter({id:u.uid,name:u.displayName||u.email});else{user=null;screen="login";render()}})}
+S={l:0,done:{},level:null};
+function go(x){screen=x;render()}
+function render(){
+  if(rec&&rec.state==="recording")rec.stop();
+  save();
+  const v=$("app");v.replaceChildren();
+  const lang=el("div","row");["العربية","کوردی"].forEach((x,i)=>{const b=btn(x,()=>{S.l=i;render()});b.setAttribute("aria-pressed",S.l===i);lang.append(b)});v.append(lang);
+  if(screen==="login"){
+    const h=el("div","hero");h.append(el("div","logo","🎓"),el("h1","","LinguaGo"),el("p","mut",L("دروس واستماع ومحادثة حسب مستواك","وانە و گوێگرتن و قسەکردن بەپێی ئاستت")));v.append(h);
+    if(auth){v.append(btn(L("تسجيل الدخول بحساب Google","چوونەژوورەوە بە هەژماری Google"),()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{err=e.code;render()}),"wide main center"))}
+    else v.append(el("div","card mut",L("تسجيل الدخول بحساب Google غير مفعّل في هذه النسخة.","چوونەژوورەوە بە Google لەم وەشانەدا چالاک نییە.")),btn(L("دخول تجريبي","چوونەژوورەوەی تاقیکاری"),()=>enter({id:"guest",name:L("ضيف","میوان")}),"wide main center"));
+    if(err)v.append(el("div","card no",L("تعذّر تسجيل الدخول: ","چوونەژوورەوە سەرکەوتوو نەبوو: ")+err));
+  }
+  if(screen==="welcome"){v.append(el("h1","",L("أهلاً ","بەخێربێیت ")+user.name),el("p","",L("اختبار قصير من 15 سؤالاً يحدد من أين تبدأ. إذا لم تعرف الجواب فاختر «لا أعرف».","تاقیکردنەوەیەکی کورتی 15 پرسیاری دیاری دەکات لە کوێوە دەست پێ بکەیت. ئەگەر وەڵامت نەزانی «نازانم» هەڵبژێرە.")),btn(L("ابدأ الاختبار","دەست پێ بکە"),()=>{pi=0;score=[0,0,0];go("test")},"wide main center"))}
+  if(screen==="test"){
+    const q=PT[pi],bar=el("div","bar"),f=el("i");f.style.width=(pi/PT.length*100)+"%";bar.append(f);
+    v.append(el("div","mut",`${pi+1} / ${PT.length}`),bar);const c=el("div","card");c.append(el("div","en",q[1]));
+    if(q[4]){c.append(btn("🔊",()=>say(q[4])));const n=el("div","mut");n.id="note";c.append(n)}v.append(c);
+    const next=i=>{if(i===q[3])score[q[0]]++;if(++pi<PT.length)return render();
+      S.level=score[0]>=4&&score[1]>=3?(score[2]>=3?2:1):0;go("result")};
+    q[2].forEach((o,i)=>{const b=btn(o,()=>next(i),"wide");b.dir="ltr";v.append(b)});
+    v.append(btn(L("لا أعرف","نازانم"),()=>next(-1),"wide center"));
+  }
+  if(screen==="result"){const h=el("div","hero");h.append(el("div","logo","🏅"),el("h1","",L("مستواك: ","ئاستت: ")+tr(LEVELS[S.level])),el("p","mut",score.map((n,i)=>`${tr(LEVELS[i])}: ${n}/5`).join(" · ")));v.append(h,btn(L("ابدأ التعلّم","دەست بە فێربوون بکە"),()=>go("home"),"wide main center"))}
+  if(screen==="home"){
+    v.append(el("h1","",L("أهلاً ","بەخێربێیت ")+user.name),el("div","mut",L("مستواك: ","ئاستت: ")+tr(LEVELS[S.level])));
+    const done=U.filter((u,i)=>S.done[i]&&lvl(u)===S.level).length,total=U.filter(u=>lvl(u)===S.level).length;
+    const bar=el("div","bar"),f=el("i");f.style.width=(done/total*100)+"%";bar.append(f);v.append(bar);
+    LEVELS.forEach((n,k)=>{v.append(el("h2","",tr(n)+(k===S.level?" ★":"")));
+      U.forEach((u,i)=>{if(lvl(u)!==k)return;const b=btn(`${S.done[i]?"✓ ":k>S.level?"🔒 ":""}${u.n[1+S.l]} · ${u.n[0]}`,()=>{uid=i;tab=0;go("lesson")},"wide");b.disabled=k>S.level;v.append(b)})});
+    const r=el("div","row");r.append(btn(L("إعادة اختبار المستوى","دووبارەکردنەوەی تاقیکردنەوەی ئاست"),()=>go("welcome")),btn(L("خروج","دەرچوون"),()=>{if(auth)auth.signOut();else{user=null;go("login")}}));v.append(r);
+  }
+  if(screen==="lesson"){
+    const u=U[uid];v.append(btn(L("→ الدروس","→ وانەکان"),()=>go("home")),el("h2","",`${u.n[1+S.l]} · ${u.n[0]}`));
+    const t=el("div","row");TABS.forEach((x,i)=>{const b=btn(tr(x),()=>{tab=i;render()});b.setAttribute("aria-pressed",tab===i);t.append(b)});v.append(t);
+    const note=el("div","mut");note.id="note";v.append(note);
+    if(tab===0)u.v.forEach(w=>v.append(row(w[0],w[1+S.l])));
+    if(tab===1){v.append(btn("▶️",()=>say(u.d.map(x=>x[0]).join(" ... ")),"main"));u.d.forEach(x=>v.append(row(x[0],x[1+S.l])));v.append(el("div","card",tr(u.g)))}
+    if(tab===2){v.append(el("p","",tr(u.ph)));u.p.forEach(w=>v.append(row(w)));v.append(recorder())}
+    if(tab===3)quiz(u,v);
+    if(tab===4){v.append(el("p","",tr(u.t)),row(u.m),recorder())}
+  }
+}
+render();
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+</body></html>
