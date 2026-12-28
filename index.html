@@ -16,10 +16,16 @@ button[aria-pressed="true"],.main{background:var(--acc);color:var(--on);border-c
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-block:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-block:8px}
-.line{display:flex;gap:10px;align-items:center}.line>div{flex:1;min-width:0}
+.line{display:flex;gap:10px;align-items:center}.line{flex-wrap:wrap}.line>div{flex:1;min-width:0}.line>.score{flex-basis:100%}.good{color:var(--ok)}.bad{color:var(--no)}
 .en{direction:ltr;text-align:left;unicode-bidi:isolate;font-weight:600;font-size:1.1rem}
 .mut{color:var(--mut);font-size:.92rem}
 .ok{border-color:var(--ok);color:var(--ok)}.no{border-color:var(--no);color:var(--no)}
+.bubble{max-width:88%;margin-inline-end:auto}.bubble.me{margin-inline-end:0;margin-inline-start:auto;border-color:var(--acc)}input{flex:1;min-width:0;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-block:10px}button.ok{border-color:var(--ok);color:var(--ok)}button.no{border-color:var(--no);color:var(--no)}.spell{text-align:center;letter-spacing:.15em;font-size:1.5rem}
+.hud{display:flex;justify-content:space-between;margin-block:8px;font-size:1.15rem}.timer{height:14px}.bar>i.hot{background:var(--no)}
+.gone{opacity:.35}.combo{font-size:1.4rem;font-weight:700;min-height:2em}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:10px;margin-block:12px}.stages button{font-size:1.5rem;font-weight:700;min-height:80px}.stages small{display:block;font-size:.8rem}
+@media (prefers-reduced-motion:no-preference){.pop{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.8)}to{transform:scale(1)}}}
 audio{width:100%}
 .hero{text-align:center;padding-block:40px 16px}.logo{font-size:56px}
 .wide{width:100%;margin-block:6px;text-align:start}.center{text-align:center}
@@ -121,8 +127,33 @@ function enter(u){user=u;load();screen=S.level===null?"welcome":"home";render()}
 function say(text,slow){
   if(!window.speechSynthesis){$("note")&&($("note").textContent="الصوت غير مدعوم هنا. افتح الصفحة في المتصفح.");return}
   speechSynthesis.cancel();const m=new SpeechSynthesisUtterance(text);m.lang="en-US";m.rate=slow?.6:.9;speechSynthesis.speak(m)}
+// pronunciation check: compare what the browser heard with the target words
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const NUM={"13":"thirteen","30":"thirty","14":"fourteen","40":"forty","15":"fifteen","50":"fifty","7":"seven","11":"eleven"};
+const words=t=>t.toLowerCase().replace(/’/g,"'").replace(/[^a-z0-9' ]+/g," ").split(/\s+/).filter(Boolean).map(w=>NUM[w]||w);
+function grade(target,heard){
+  const a=words(target),b=words(heard),m=[...Array(a.length+1)].map(()=>Array(b.length+1).fill(0));
+  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)m[i][j]=a[i]===b[j]?m[i+1][j+1]+1:Math.max(m[i+1][j],m[i][j+1]);
+  const hit=a.map(()=>false);
+  for(let i=0,j=0;i<a.length&&j<b.length;){if(a[i]===b[j]){hit[i]=true;i++;j++}else if(m[i+1][j]>=m[i][j+1])i++;else j++}
+  return{words:a,hit,score:Math.round(m[0][0]/Math.max(a.length,b.length,1)*100)}}
+let listening=null;
+function speakButton(target,out){
+  const b=btn("🎤",()=>{
+    if(listening){listening.abort();listening=null}
+    if(window.speechSynthesis)speechSynthesis.cancel();
+    const r=new SR();listening=r;r.lang="en-US";r.maxAlternatives=1;let got=false;
+    out.hidden=false;out.replaceChildren(el("div","mut",L("● تكلّم الآن","● ئێستا قسە بکە")));
+    r.onresult=e=>{got=true;const heard=e.results[0][0].transcript,g=grade(target,heard),line=el("div","en");
+      g.words.forEach((w,i)=>line.append(el("span",g.hit[i]?"good":"bad",w)," "));
+      const msg=g.score>=80?L("ممتاز","زۆر باشە"):g.score>=50?L("جيد، أعد الكلمات الحمراء","باشە، وشە سوورەکان دووبارە بکەرەوە"):L("استمع ثم حاول مجدداً","گوێ بگرە و دووبارە هەوڵ بدە");
+      out.replaceChildren(el("strong",g.score>=80?"good":g.score>=50?"":"bad",g.score+"% · "+msg),line,el("div","mut",L("سمعتك تقول: ","گوێم لێبوو وتت: ")+heard))};
+    r.onerror=e=>{got=true;out.replaceChildren(el("div","bad",e.error==="not-allowed"?L("اسمح باستخدام الميكروفون.","ڕێگە بە مایکرۆفۆن بدە."):e.error==="network"?L("تقييم النطق يحتاج إلى الإنترنت.","هەڵسەنگاندنی دەربڕین پێویستی بە ئینتەرنێتە."):L("لم أسمعك، حاول مجدداً.","گوێم لێت نەبوو، دووبارە هەوڵ بدە.")))};
+    r.onend=()=>{if(!got)out.replaceChildren(el("div","mut",L("لم أسمعك، حاول مجدداً.","گوێم لێت نەبوو، دووبارە هەوڵ بدە.")))};
+    try{r.start()}catch(e){r.onerror({error:""})}});
+  b.setAttribute("aria-label","انطق");return b}
 function row(en,sub){const c=el("div","card line"),d=el("div");d.append(el("div","en",en));if(sub)d.append(el("div","mut",sub));
-  const a=btn("🔊",()=>say(en)),b=btn("🐢",()=>say(en,true));a.setAttribute("aria-label","استمع");b.setAttribute("aria-label","استمع ببطء");c.append(d,a,b);return c}
+  const a=btn("🔊",()=>say(en)),b=btn("🐢",()=>say(en,true));a.setAttribute("aria-label","استمع");b.setAttribute("aria-label","استمع ببطء");c.append(d,a,b);if(SR){const out=el("div","score");out.hidden=true;c.append(speakButton(en,out),out)}return c}
 function recorder(){
   const box=el("div","card"),msg=el("div","mut","سجّل صوتك وقارنه بالأصل."),au=el("audio");au.controls=true;au.hidden=true;
   const b=btn("🎙️ ابدأ التسجيل",async()=>{
@@ -151,6 +182,172 @@ let auth=null;
 if(window.firebase&&FIREBASE_CONFIG.apiKey){firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();
   auth.onAuthStateChanged(u=>{if(u)enter({id:u.uid,name:u.displayName||u.email});else{user=null;screen="login";render()}})}
 S={l:0,done:{},level:null};
+// ---- conversation with a tutor ----
+// للمعلم الذكي في نسخة GitHub: املأ FIREBASE_CONFIG ومفتاح reCAPTCHA Enterprise الخاص بـ App Check
+const APPCHECK_KEY="";
+const AI_MODEL="gemini-4-hydrogen"; // راجع صفحة النماذج في Firebase AI Logic
+// [title ar, title ku, turns: [tutor line, suggested answer]]
+const SC=[
+["🍽️ في المطعم","🍽️ لە چێشتخانە",[["Good evening! Are you ready to order?","Yes, I would like chicken and rice, please."],["Great. What would you like to drink?","I would like some water, please."],["Would you like anything else?","No, thank you. Can I have the bill, please?"]]],
+["💼 مقابلة عمل","💼 چاوپێکەوتنی کار",[["Welcome. Can you tell me about yourself?","My name is Ali and I studied computer science."],["Why do you want this job?","I want this job because I enjoy solving problems."],["What is your biggest strength?","I am organised and I learn quickly."]]],
+["✈️ في المطار","✈️ لە فڕۆکەخانە",[["Good morning. May I see your passport, please?","Sure, here is my passport."],["Where are you travelling to?","I am travelling to Istanbul."],["Do you have any bags to check in?","Yes, I have one suitcase."]]],
+["🩺 عند الطبيب","🩺 لای پزیشک",[["Hello. What seems to be the problem?","I have a headache and a sore throat."],["How long have you felt like this?","I have felt like this for two days."],["Do you have a fever?","Yes, I have a little fever."]]]];
+let C=null,aiP=null;
+function tutorAI(){
+  if(!aiP)aiP=(async()=>{
+    if(window.claude&&window.claude.use){const s=await window.claude.use("sample");if(s)return p=>s.json(p)}
+    if(!FIREBASE_CONFIG.apiKey||!APPCHECK_KEY)return null;
+    const base="https://www.gstatic.com/firebasejs/12.5.0/firebase-";
+    const [A,AI,K]=await Promise.all([import(base+"app.js"),import(base+"ai.js"),import(base+"app-check.js")]);
+    const app=A.initializeApp(FIREBASE_CONFIG,"tutor");
+    K.initializeAppCheck(app,{provider:new K.ReCaptchaEnterpriseProvider(APPCHECK_KEY),isTokenAutoRefreshEnabled:true});
+    const m=AI.getGenerativeModel(AI.getAI(app,{backend:new AI.GoogleAIBackend()}),{model:AI_MODEL,generationConfig:{responseMimeType:"application/json"}});
+    return async p=>JSON.parse((await m.generateContent(p)).response.text())})().catch(()=>null);
+  return aiP}
+function startChat(i){C={i,step:0,busy:false,done:false,msgs:[{who:"t",text:SC[i][2][0][0]}]};go("chat");say(SC[i][2][0][0])}
+async function send(text){
+  text=text.trim();if(!text||C.busy||C.done)return;
+  const chat=C,turns=SC[chat.i][2];chat.msgs.push({who:"me",text});chat.busy=true;render();
+  let reply=null;
+  try{const ai=await tutorAI();if(ai){
+    const log=chat.msgs.map(m=>(m.who==="t"?"Tutor: ":"Learner: ")+m.text).join("\n");
+    const r=await ai(`You are a friendly English tutor in a role play: "${SC[chat.i][0]}". Learner level: ${["beginner","intermediate","advanced"][S.level||0]}.
+Reply only with JSON {"reply":"your next short line in English, ending with a question","correction":"the learner's last sentence corrected, or empty string if it was correct","note":"one short explanation of the mistake in ${S.l?"Sorani Kurdish":"Arabic"}, or empty string","suggestion":"a possible answer to your question"}
+Conversation:
+${log}`);
+    if(r&&typeof r.reply==="string")reply=r}}catch(e){}
+  if(chat!==C)return;
+  if(reply){chat.msgs.push({who:"t",text:reply.reply,fix:reply.correction,note:reply.note,hint:reply.suggestion});chat.step++}
+  else{chat.msgs.push({who:"m",text:turns[chat.step][1]});chat.step++;
+    if(chat.step<turns.length)chat.msgs.push({who:"t",text:turns[chat.step][0]});else chat.done=true}
+  chat.busy=false;
+  if(screen==="chat"){render();const last=chat.msgs[chat.msgs.length-1];if(last.who==="t")say(last.text);window.scrollTo(0,document.body.scrollHeight)}}
+function chatView(v){
+  v.append(btn(L("→ الرئيسية","→ سەرەتا"),()=>go("home")),el("h2","",SC[C.i][S.l]));
+  const note=el("div","mut");note.id="note";v.append(note);
+  C.msgs.forEach(m=>{
+    if(m.who==="m"){const c=el("div","mut");c.append(L("إجابة نموذجية: ","وەڵامی نموونەیی: "),el("div","en",m.text));v.append(c);return}
+    const c=el("div","card bubble "+(m.who==="me"?"me":""));
+    if(m.fix)c.append(el("div","mut",L("✏️ تصحيح جملتك:","✏️ ڕاستکردنەوەی ڕستەکەت:")),el("div","en good",m.fix));
+    if(m.note)c.append(el("div","mut",m.note));
+    c.append(el("div","en",m.text));
+    if(m.who==="t")c.append(btn("🔊",()=>say(m.text)));
+    v.append(c)});
+  if(C.busy){v.append(el("div","mut",L("المعلم يكتب...","مامۆستا دەنووسێت...")));return}
+  if(C.done){v.append(el("div","card",L("أحسنت، انتهت المحادثة.","دەستخۆش، گفتوگۆکە تەواو بوو.")),btn(L("أعد المحادثة","دووبارە بکەرەوە"),()=>startChat(C.i),"wide main center"));return}
+  const last=[...C.msgs].reverse().find(m=>m.who==="t"),hint=last.hint||(SC[C.i][2][C.step]||[])[1];
+  if(hint){const h=el("div","card mut");h.hidden=true;h.append(el("div","en",hint));v.append(btn(L("💡 ساعدني","💡 یارمەتیم بدە"),()=>{h.hidden=!h.hidden}),h)}
+  const f=el("form","row"),inp=el("input");inp.id="say";inp.dir="ltr";inp.placeholder="Type in English";inp.autocomplete="off";
+  const ok=el("button","main","➤");ok.type="submit";f.onsubmit=e=>{e.preventDefault();send(inp.value)};f.append(inp,ok);
+  if(SR)f.append(btn("🎤",()=>{if(listening)listening.abort();if(window.speechSynthesis)speechSynthesis.cancel();
+    const r=new SR();listening=r;r.lang="en-US";r.onresult=e=>send(e.results[0][0].transcript);
+    r.onerror=()=>{note.textContent=L("لم أسمعك، حاول مجدداً أو اكتب.","گوێم لێت نەبوو، دووبارە هەوڵ بدە یان بنووسە.")};try{r.start()}catch(e){}}));
+  v.append(f)}
+const BANK=[[["cat","قطة","پشیلە"],["dog","كلب","سەگ"],["sun","شمس","خۆر"],["book","كتاب","کتێب"]],[["water","ماء","ئاو"],["bread","خبز","نان"],["house","بيت","خانوو"],["door","باب","دەرگا"]],[["red","أحمر","سوور"],["blue","أزرق","شین"],["green","أخضر","سەوز"],["white","أبيض","سپی"]],[["head","رأس","سەر"],["hand","يد","دەست"],["eye","عين","چاو"],["mouth","فم","دەم"]],[["apple","تفاحة","سێو"],["milk","حليب","شیر"],["egg","بيضة","هێلکە"],["rice","أرز","برنج"]],[["car","سيارة","ئۆتۆمبێل"],["school","مدرسة","قوتابخانە"],["tree","شجرة","دار"],["road","طريق","ڕێگا"]],[["chair","كرسي","کورسی"],["table","طاولة","مێز"],["window","نافذة","پەنجەرە"],["bed","سرير","قەرەوێڵە"],["key","مفتاح","کلیل"]],[["winter","شتاء","زستان"],["summer","صيف","هاوین"],["spring","ربيع","بەهار"],["autumn","خريف","پاییز"],["rain","مطر","باران"]],[["doctor","طبيب","پزیشک"],["farmer","فلاح","جووتیار"],["driver","سائق","شۆفێر"],["nurse","ممرضة","پەرستار"],["engineer","مهندس","ئەندازیار"]],[["hot","حار","گەرم"],["cold","بارد","سارد"],["new","جديد","نوێ"],["old","قديم","کۆن"],["fast","سريع","خێرا"]],[["run","يركض","ڕادەکات"],["read","يقرأ","دەخوێنێتەوە"],["write","يكتب","دەنووسێت"],["swim","يسبح","مەلە دەکات"],["sing","يغني","گۆرانی دەڵێت"]],[["mountain","جبل","چیا"],["river","نهر","ڕووبار"],["sea","بحر","دەریا"],["sky","سماء","ئاسمان"],["star","نجمة","ئەستێرە"]],[["airport","مطار","فڕۆکەخانە"],["ticket","تذكرة","بلیت"],["luggage","أمتعة","جانتای سەفەر"],["passport","جواز سفر","پاسپۆرت"],["hotel","فندق","هوتێل"],["map","خريطة","نەخشە"]],[["weather","طقس","کەشوهەوا"],["cloud","غيمة","هەور"],["snow","ثلج","بەفر"],["wind","ريح","با"],["storm","عاصفة","زریان"],["temperature","درجة الحرارة","پلەی گەرما"]],[["kitchen","مطبخ","چێشتخانە"],["spoon","ملعقة","کەوچک"],["knife","سكين","چەقۆ"],["plate","صحن","قاپ"],["salt","ملح","خوێ"],["sugar","سكر","شەکر"]],[["health","صحة","تەندروستی"],["medicine","دواء","دەرمان"],["pain","ألم","ئازار"],["fever","حمّى","تا"],["hospital","مستشفى","نەخۆشخانە"],["exercise","تمرين","ڕاهێنان"]],[["brave","شجاع","ئازا"],["lazy","كسول","تەمبەڵ"],["honest","صادق","ڕاستگۆ"],["generous","كريم","بەخشندە"],["polite","مهذب","بەئەدەب"],["clever","ذكي","زیرەک"]],[["borrow","يستعير","قەرز دەکات"],["lend","يُعير","قەرز دەدات"],["remember","يتذكر","بیری دەکەوێتەوە"],["forget","ينسى","لەبیر دەکات"],["choose","يختار","هەڵدەبژێرێت"],["promise","يَعِد","بەڵێن دەدات"]],[["government","حكومة","حکومەت"],["election","انتخابات","هەڵبژاردن"],["law","قانون","یاسا"],["society","مجتمع","کۆمەڵگا"],["freedom","حرية","ئازادی"],["peace","سلام","ئاشتی"],["justice","عدالة","دادپەروەری"]],[["environment","بيئة","ژینگە"],["pollution","تلوث","پیسبوون"],["energy","طاقة","وزە"],["forest","غابة","دارستان"],["desert","صحراء","بیابان"],["earthquake","زلزال","بوومەلەرزە"],["flood","فيضان","لافاو"]],[["success","نجاح","سەرکەوتن"],["failure","فشل","شکست"],["effort","جهد","هەوڵ"],["goal","هدف","ئامانج"],["knowledge","معرفة","زانیاری"],["patience","صبر","ئارامگرتن"],["courage","شجاعة","ئازایەتی"]],[["improve","يحسّن","باشتر دەکات"],["decide","يقرر","بڕیار دەدات"],["explain","يشرح","ڕوون دەکاتەوە"],["protect","يحمي","دەپارێزێت"],["create","يبتكر","دادەهێنێت"],["destroy","يدمّر","وێران دەکات"],["compare","يقارن","بەراورد دەکات"]],[["available","متوفر","بەردەستە"],["necessary","ضروري","پێویست"],["dangerous","خطير","مەترسیدار"],["comfortable","مريح","ئاسوودە"],["famous","مشهور","بەناوبانگ"],["ancient","عتيق","دێرین"],["empty","فارغ","بەتاڵ"]],[["opportunity","فرصة","دەرفەت"],["advantage","ميزة","سوود"],["challenge","تحدٍّ","ئاستەنگ"],["behaviour","سلوك","ڕەفتار"],["community","جالية","کۆمۆنێتی"],["tradition","تقليد","نەریت"],["invention","اختراع","داهێنان"]],[["reluctant","متردد","دوودڵ"],["inevitable","حتمي","حەتمی"],["thorough","دقيق وشامل","ورد و تەواو"],["ambiguous","غامض","ناڕوون"],["reliable","موثوق","جێی متمانە"],["sufficient","كافٍ","بەس"],["obsolete","عفا عليه الزمن","بەسەرچوو"],["vivid","زاهٍ","ڕوون و زیندوو"]],[["achieve","يحقق","بەدەستدەهێنێت"],["maintain","يحافظ على","دەپارێزێتەوە"],["reduce","يقلّل","کەم دەکاتەوە"],["emphasise","يشدّد على","جەخت دەکاتەوە"],["persuade","يقنع","قایل دەکات"],["neglect","يهمل","پشتگوێ دەخات"],["postpone","يؤجل","دوا دەخات"],["reveal","يكشف","ئاشکرا دەکات"]],[["consequence","عاقبة","دەرئەنجام"],["assumption","افتراض","گریمانە"],["priority","أولوية","لەپێشینە"],["strategy","استراتيجية","ستراتیژ"],["evidence","دليل","بەڵگە"],["phenomenon","ظاهرة","دیاردە"],["hypothesis","فرضية","تیۆری پێشنیارکراو"],["bias","تحيّز","لایەنگری"]],[["sustainable","مستدام","بەردەوام"],["significant","جوهري","گرنگ و بەرچاو"],["controversial","مثير للجدل","جێی مشتومڕ"],["versatile","متعدد الاستعمالات","فرەبەکارهێنان"],["meticulous","شديد التدقيق","زۆر ورد"],["resilient","سريع التعافي","خۆڕاگر"],["profound","عميق","قووڵ"],["scarce","نادر","دەگمەن"]],[["acknowledge","يُقرّ","دان پێدادەنێت"],["undermine","يقوّض","لاواز دەکات"],["anticipate","يتوقع","پێشبینی دەکات"],["facilitate","يسهّل","ئاسانکاری دەکات"],["contradict","يناقض","پێچەوانە دەبێتەوە"],["implement","ينفّذ","جێبەجێ دەکات"],["allocate","يخصص","تەرخان دەکات"],["justify","يبرر","پاساو دەهێنێتەوە"]],[["nevertheless","ومع ذلك","لەگەڵ ئەوەشدا"],["furthermore","علاوة على ذلك","جگە لەوەش"],["whereas","في حين أن","لە کاتێکدا"],["consequently","وبالتالي","لە ئەنجامدا"],["otherwise","وإلا","ئەگینا"],["meanwhile","في هذه الأثناء","لەم ماوەیەدا"],["albeit","وإن كان","هەرچەندە"],["thereby","وبذلك","بەم شێوەیە"]]];
+// ---- vocabulary games: three games, each with timed stages ----
+// S.box[word] counts correct answers in a row; 3 means memorised.
+let G=null,tick=null,ac=null;
+const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
+const box=w=>(S.box||(S.box={}))[w[0]]||0;
+const mark=(w,ok)=>{const n=box(w);S.box[w[0]]=ok?n+1:0;if(ok)G.points+=10;save()};
+function beep(...f){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();f.forEach((hz,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.12;o.frequency.value=hz;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.16)})}catch(e){}}
+function openGames(list){G={list,kind:null,points:0};go("games")}
+const NAMES={match:["🧩 طابق الكلمة بمعناها","🧩 وشە و مانا بگەیەنە یەک"],listen:["👂 استمع واختر","👂 گوێ بگرە و هەڵبژێرە"],spell:["🔤 رتّب الحروف","🔤 پیتەکان ڕیز بکە"]};
+function prog(k){
+  if(k==="match")return{get stage(){return S.stage||1},set stage(n){S.stage=n},stars:S.stars||(S.stars={})};
+  const all=S.prog||(S.prog={});return all[k]||(all[k]={stage:1,stars:{}})}
+const penalty=n=>n<11?3:n<21?4:5;
+function startGame(kind){G.kind=kind;G.map=true;render()}
+function startStage(n){
+  clearInterval(tick);
+  const words=BANK[n-1],kind=G.kind;
+  Object.assign(G,{map:false,stage:n,points:0,combo:0,msg:"",result:null,lock:false,i:0,hearts:n<21?3:2});
+  let total;
+  if(kind==="match"){total=words.length*(7-(n-1)*.12);Object.assign(G,{set:words,left:mix(words),right:mix(words),done:new Set(),miss:new Set(),sel:null})}
+  else{G.set=mix(words);
+    total=kind==="listen"?words.length*(8-(n-1)*.14):G.set.reduce((t,w)=>t+w[0].length,0)*(3.5-(n-1)*.06);round()}
+  G.total=Math.round(total);G.end=Date.now()+G.total*1000;
+  const g=G;
+  tick=setInterval(()=>{
+    if(g!==G||screen!=="games"||G.map||!G.kind||G.result)return clearInterval(tick);
+    const left=(G.end-Date.now())/1000;
+    if(left<=0)return lose(L("انتهى الوقت!","کاتەکە تەواو بوو!"));
+    const f=$("tfill"),t=$("tnum");if(f){f.style.width=left/G.total*100+"%";f.className=left<6?"hot":""}if(t)t.textContent="⏱️ "+Math.ceil(left)},200);
+  render();if(kind==="listen")say(G.set[0][0])}
+function lose(why){G.result="lose";G.why=why;beep(300,200);render()}
+function win(){
+  const left=Math.max(0,(G.end-Date.now())/1000),r=left/G.total,p=prog(G.kind);
+  G.result="win";G.stars=r>.5?3:r>.25?2:1;G.points+=Math.ceil(left)*2;
+  p.stage=Math.max(p.stage,Math.min(G.stage+1,BANK.length));p.stars[G.stage]=Math.max(G.stars,p.stars[G.stage]||0);
+  beep(523,659,784,1047);save();render()}
+// wrong choices: from stage 11 on, prefer words that look like the answer
+function options(w){
+  const pool=BANK.flat().filter(x=>x[1]!==w[1]&&x[2]!==w[2]&&x[0]!==w[0]);
+  const near=x=>(x[0][0]===w[0][0]?2:0)+(x[0].slice(-2)===w[0].slice(-2)?2:0)+(x[0].length===w[0].length?1:0);
+  const count=G.stage<11?3:G.stage<21?4:6;
+  const sorted=mix(pool);if(G.stage>10)sorted.sort((a,b)=>near(b)-near(a));
+  return mix([w,...sorted.slice(0,count-1)])}
+function round(){const w=G.set[G.i];G.lock=false;
+  if(G.kind==="listen"){G.options=options(w);G.chosen=null;G.replays=G.stage<11?99:G.stage<21?2:1}
+  else{const extra=G.stage<9?0:G.stage<17?1:G.stage<25?2:3;
+    G.letters=mix([...w[0],...mix([..."abcdefghijklmnopqrstuvwxyz"]).slice(0,extra)]);G.used=[];G.replays=G.stage<11?99:G.stage<21?1:0}}
+function nextRound(){const g=G,n=G.stage;setTimeout(()=>{if(g!==G||screen!=="games"||G.map||!G.kind||G.result||G.stage!==n)return;
+  G.i++;if(G.i>=G.set.length)return win();round();render();if(G.kind==="listen")say(G.set[G.i][0])},800)}
+function wrong(w){mark(w,false);G.combo=0;G.hearts--;G.end-=penalty(G.stage)*1000;beep(180)}
+function right(w){G.combo++;mark(w,true);G.points+=(G.combo-1)*5;beep(660,880);G.msg=G.combo>1?"🔥 x"+G.combo:""}
+function choose(o){
+  if(G.lock||G.result)return;const w=G.set[G.i];G.lock=true;G.chosen=o;
+  if(o===w){right(w);render();return nextRound()}
+  wrong(w);G.msg=w[0];
+  if(G.hearts<=0)return lose(L("انتهت المحاولات!","هەوڵەکان تەواو بوون!"));
+  render();nextRound()}
+function letter(i){
+  if(G.lock||G.result)return;const w=G.set[G.i];G.used.push(i);G.msg="";
+  if(G.used.length===w[0].length){
+    if(G.used.map(k=>G.letters[k]).join("")===w[0]){G.lock=true;right(w);nextRound()}
+    else{G.used=[];wrong(w);if(G.hearts<=0)return lose(L("الكلمة هي: ","وشەکە: ")+w[0]);G.msg=L("خطأ، أعد المحاولة.","هەڵەیە، دووبارە هەوڵ بدە.")}}
+  render()}
+function tap(x,side){
+  if(G.result)return;
+  if(!G.sel||G.sel.side===side){G.sel={w:x,side};if(!side)say(x[0]);return render()}
+  const first=G.sel.w;G.sel=null;
+  if(first===x){G.done.add(x);G.combo++;mark(x,!G.miss.has(x));G.points+=(G.combo-1)*5;beep(660,880);G.msg=G.combo>1?"🔥 x"+G.combo:"";
+    if(G.done.size===G.set.length)return win()}
+  else{G.miss.add(x);G.miss.add(first);mark(x,false);mark(first,false);G.combo=0;G.end-=penalty(G.stage)*1000;beep(180);G.msg=L("خطأ! الثواني المخصومة: ","هەڵەیە! چرکەی بڕدراو: ")+penalty(G.stage)}
+  render()}
+function replay(w){if(G.replays<=0)return;if(G.replays<99)G.replays--;say(w[0]);render()}
+function gamesView(v){
+  v.append(btn(G.kind?L("→ الألعاب","→ یارییەکان"):L("→ الرئيسية","→ سەرەتا"),()=>{if(G.kind){G.kind=null;render()}else go("home")}));
+  if(!G.kind){
+    v.append(el("h2","",L("🎮 ألعاب المفردات","🎮 یاری وشەکان")),el("div","mut",L("الكلمات المحفوظة: ","وشە لەبەرکراوەکان: ")+Object.values(S.box||{}).filter(n=>n>=3).length));
+    Object.keys(NAMES).forEach(k=>v.append(btn(`${tr(NAMES[k])} · ${prog(k).stage}/${BANK.length}`,()=>startGame(k),"wide")));return}
+  if(G.map){const p=prog(G.kind);
+    v.append(el("h2","",tr(NAMES[G.kind])),el("div","mut",L("أنهِ المرحلة قبل انتهاء الوقت لتفتح التالية.","پێش تەواوبوونی کات قۆناغەکە تەواو بکە بۆ کردنەوەی داهاتوو.")));
+    const m=el("div","stages");for(let n=1;n<=BANK.length;n++){const open=n<=p.stage,s=p.stars[n]||0;
+      const b=btn(open?String(n):"🔒",()=>startStage(n),open?"main":"");b.disabled=!open;b.append(el("small","",open?"★".repeat(s)+"☆".repeat(3-s):String(n)));m.append(b)}
+    v.append(m);return}
+  const left=Math.max(0,(G.end-Date.now())/1000),head=el("div","hud"),t=el("strong","","⏱️ "+Math.ceil(left));t.id="tnum";
+  head.append(el("strong","",L("المرحلة ","قۆناغی ")+G.stage),t,el("strong","","⭐ "+G.points));v.append(head);
+  if(G.result){const ok=G.result==="win",h=el("div","hero pop");
+    h.append(el("div","logo",ok?"🏆":"⏰"),el("h2","",ok?"★".repeat(G.stars)+"☆".repeat(3-G.stars):G.why),el("p","",ok?L("أحسنت! نقاطك ","دەستخۆش! خاڵەکانت ")+G.points:L("حاول مرة أخرى، أنت قريب.","دووبارە هەوڵ بدە، نزیکی.")));v.append(h);
+    if(ok&&G.stage<BANK.length)v.append(btn(L("المرحلة التالية ←","قۆناغی داهاتوو ←"),()=>startStage(G.stage+1),"wide main center"));
+    v.append(btn(L("أعد المرحلة","قۆناغەکە دووبارە بکەرەوە"),()=>startStage(G.stage),"wide center"),btn(L("كل المراحل","هەموو قۆناغەکان"),()=>{G.map=true;render()},"wide center"));return}
+  const bar=el("div","bar timer"),f=el("i",left<6?"hot":"");f.id="tfill";f.style.width=left/G.total*100+"%";bar.append(f);v.append(bar);
+  if(G.kind==="match"){
+    const grid=el("div","grid");
+    G.left.forEach((w,i)=>[w,G.right[i]].forEach((x,side)=>{const done=G.done.has(x),b=btn(side?x[1+S.l]:x[0],()=>tap(x,side),done?"ok gone":"");
+      b.dir=side?"rtl":"ltr";b.disabled=done;b.setAttribute("aria-pressed",!!G.sel&&G.sel.w===x&&G.sel.side===side);grid.append(b)}));
+    v.append(grid,el("div","center combo",G.msg));return}
+  const w=G.set[G.i],info=el("div","hud");info.append(Object.assign(el("bdi","",`${G.i+1} / ${G.set.length}`),{dir:"ltr"}),el("span","","❤️".repeat(Math.max(0,G.hearts))));v.append(info);
+  const note=el("div","mut");note.id="note";
+  const sound=btn("🔊"+(G.replays<99?" ×"+G.replays:""),()=>replay(w),"wide main center");sound.disabled=G.replays<=0;
+  if(G.kind==="listen"){v.append(sound,note);
+    const grid=el("div",G.options.length>4?"grid":"");
+    G.options.forEach(o=>{const cls=G.lock?(o===w?"ok":o===G.chosen?"no":""):"";const b=btn(o[1+S.l],()=>choose(o),"wide center "+cls);b.disabled=G.lock;grid.append(b)});
+    v.append(grid,el("div","center combo",G.msg));return}
+  v.append(el("h2","center",w[1+S.l]),sound,note,el("div","card en spell",G.used.map(i=>G.letters[i]).join("")||"_ ".repeat(w[0].length)));
+  const r=el("div","row");r.dir="ltr";G.letters.forEach((c,i)=>{const b=btn(c,()=>letter(i));b.disabled=G.lock||G.used.includes(i);r.append(b)});
+  v.append(r,btn(L("⌫ امسح","⌫ بسڕەوە"),()=>{if(!G.lock){G.used.pop();render()}}),el("div","center combo",G.msg))}
 function go(x){screen=x;render()}
 function render(){
   if(rec&&rec.state==="recording")rec.stop();
@@ -178,17 +375,22 @@ function render(){
     v.append(el("h1","",L("أهلاً ","بەخێربێیت ")+user.name),el("div","mut",L("مستواك: ","ئاستت: ")+tr(LEVELS[S.level])));
     const done=U.filter((u,i)=>S.done[i]&&lvl(u)===S.level).length,total=U.filter(u=>lvl(u)===S.level).length;
     const bar=el("div","bar"),f=el("i");f.style.width=(done/total*100)+"%";bar.append(f);v.append(bar);
+    v.append(btn(L("🎮 ألعاب المفردات","🎮 یاری وشەکان"),()=>openGames(U.filter(u=>lvl(u)<=S.level).flatMap(u=>u.v)),"wide main center"));
+    v.append(el("h2","",L("🗣️ تحدّث مع المعلم","🗣️ لەگەڵ مامۆستا قسە بکە")));SC.forEach((x,i)=>v.append(btn(x[S.l],()=>startChat(i),"wide")));
     LEVELS.forEach((n,k)=>{v.append(el("h2","",tr(n)+(k===S.level?" ★":"")));
       U.forEach((u,i)=>{if(lvl(u)!==k)return;const b=btn(`${S.done[i]?"✓ ":k>S.level?"🔒 ":""}${u.n[1+S.l]} · ${u.n[0]}`,()=>{uid=i;tab=0;go("lesson")},"wide");b.disabled=k>S.level;v.append(b)})});
     const r=el("div","row");r.append(btn(L("إعادة اختبار المستوى","دووبارەکردنەوەی تاقیکردنەوەی ئاست"),()=>go("welcome")),btn(L("خروج","دەرچوون"),()=>{if(auth)auth.signOut();else{user=null;go("login")}}));v.append(r);
   }
+  if(screen==="chat")chatView(v);
+  if(screen==="games")gamesView(v);
   if(screen==="lesson"){
     const u=U[uid];v.append(btn(L("→ الدروس","→ وانەکان"),()=>go("home")),el("h2","",`${u.n[1+S.l]} · ${u.n[0]}`));
     const t=el("div","row");TABS.forEach((x,i)=>{const b=btn(tr(x),()=>{tab=i;render()});b.setAttribute("aria-pressed",tab===i);t.append(b)});v.append(t);
     const note=el("div","mut");note.id="note";v.append(note);
+    if(tab===0)v.append(btn(L("🎮 احفظها باللعب","🎮 بە یاری لەبەریان بکە"),()=>openGames(u.v),"wide main center"));
     if(tab===0)u.v.forEach(w=>v.append(row(w[0],w[1+S.l])));
     if(tab===1){v.append(btn("▶️",()=>say(u.d.map(x=>x[0]).join(" ... ")),"main"));u.d.forEach(x=>v.append(row(x[0],x[1+S.l])));v.append(el("div","card",tr(u.g)))}
-    if(tab===2){v.append(el("p","",tr(u.ph)));u.p.forEach(w=>v.append(row(w)));v.append(recorder())}
+    if(tab===2){v.append(el("p","",tr(u.ph)),el("div","card mut",SR?L("اضغط 🎤 وانطق، وستظهر نتيجتك.","🎤 دابگرە و قسە بکە، ئەنجامەکەت دەردەکەوێت."):L("تقييم النطق يعمل في متصفح Chrome.","هەڵسەنگاندنی دەربڕین لە Chrome کار دەکات.")));u.p.forEach(w=>v.append(row(w)));v.append(recorder())}
     if(tab===3)quiz(u,v);
     if(tab===4){v.append(el("p","",tr(u.t)),row(u.m),recorder())}
   }
